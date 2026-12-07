@@ -407,26 +407,8 @@ func (self *ClientFlowRunner) FileBuffer(
 	}
 	defer fd.Close()
 
-	// Keep track of all the files we uploaded.
-	if file_buffer.Offset == 0 {
-
-		// Truncate the file on first buffer received.
-		err = fd.Truncate()
-		if err != nil {
-			return err
-		}
-	}
-
-	if file_buffer.UncompressedLength > 0 {
-		_, err = fd.WriteCompressed(file_buffer.Data,
-			file_buffer.Offset,
-			int(file_buffer.UncompressedLength))
-
-	} else {
-		// Write the actual data to the file.
-		_, err = fd.Write(file_buffer.Data)
-	}
-
+	// Write the actual data to the file.
+	err = writeFileBuffer(self.config_obj, fd, file_buffer)
 	if err != nil {
 		logger.Error("While writing to %v: %v",
 			file_path_manager.Path().AsClientPath(), err)

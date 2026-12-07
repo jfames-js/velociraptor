@@ -56,6 +56,29 @@ func (self *DirectoryFileWriter) Update(data []byte, offset int64) error {
 	return err
 }
 
+func (self *DirectoryFileWriter) ShrinkTo(size int64) error {
+	if size == 0 {
+		return self.Truncate()
+	}
+
+	current_size, err := self.Size()
+	if err != nil {
+		return err
+	}
+
+	if current_size <= size {
+		return nil
+	}
+
+	// The chunks of a compressed file can not be cut.
+	if self.ChunkFd != nil {
+		return utils.Wrap(utils.NotImplementedError,
+			"DirectoryFileWriter.ShrinkTo on a compressed file")
+	}
+
+	return self.Fd.Truncate(size)
+}
+
 func (self *DirectoryFileWriter) WriteCompressed(
 	data []byte,
 	logical_offset uint64,

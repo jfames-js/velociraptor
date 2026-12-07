@@ -52,6 +52,32 @@ type FileWriter interface {
 	Flush() error
 }
 
+// The following optional interfaces let a caller store buffers at
+// their own offset, so the buffers can be written in any order.
+
+// FileShrinker is implemented by FileWriters that can cut a file
+// down to a given size immediately. Truncate() can only reset a file
+// to zero size.
+type FileShrinker interface {
+	// ShrinkTo cuts the file to size bytes if it is larger. A file
+	// that is already size bytes or smaller is not changed.
+	ShrinkTo(size int64) error
+}
+
+// CompressedUpdater is implemented by FileWriters that store
+// compressed buffers uncompressed. Writers that keep the buffers
+// compressed (with a chunk index) can only append them with
+// WriteCompressed().
+type CompressedUpdater interface {
+	// UpdateCompressed uncompresses the buffer and stores it at
+	// offset in the file, like Update().
+	UpdateCompressed(
+		data []byte, // The compressed data
+		offset int64, // The offset of the buffer in the file.
+		uncompressed_size int, // The size of the uncompressed data
+	) error
+}
+
 type FileInfo interface {
 	os.FileInfo
 	PathSpec() FSPathSpec

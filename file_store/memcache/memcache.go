@@ -206,6 +206,40 @@ func (self *MemcacheFileWriter) Update(data []byte, offset int64) error {
 	return writer.Update(data, offset)
 }
 
+// Like Update(), this goes to the delegate immediately.
+func (self *MemcacheFileWriter) UpdateCompressed(
+	data []byte,
+	offset int64,
+	uncompressed_size int) error {
+	if uncompressed_size > constants.MAX_MEMORY_LARGE {
+		return utils.MemoryError
+	}
+
+	uncompressed, err := utils.UncompressWithLimit(
+		context.Background(), data, int64(uncompressed_size))
+	if err != nil {
+		return err
+	}
+
+	return self.Update(uncompressed, offset)
+}
+
+// Like Update(), this goes to the delegate immediately.
+func (self *MemcacheFileWriter) ShrinkTo(size int64) error {
+	writer, err := self.delegate.WriteFile(self.filename)
+	if err != nil {
+		return err
+	}
+	defer writer.Close()
+
+	shrinker, ok := writer.(api.FileShrinker)
+	if !ok {
+		return utils.Wrap(utils.NotImplementedError,
+			"MemcacheFileWriter.ShrinkTo")
+	}
+	return shrinker.ShrinkTo(size)
+}
+
 func (self *MemcacheFileWriter) WriteCompressed(
 	data []byte,
 	logical_offset uint64,

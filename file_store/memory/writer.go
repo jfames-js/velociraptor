@@ -51,8 +51,10 @@ func (self *MemoryWriter) Update(data []byte, offset int64) error {
 		return utils.NotFoundError
 	}
 
-	if offset >= int64(len(buff)) {
-		return utils.NotFoundError
+	// Writing past the end extends the file, filling the gap with
+	// zeros, as the directory filestore does.
+	if offset > int64(len(buff)) {
+		buff = append(buff, make([]byte, offset-int64(len(buff)))...)
 	}
 
 	// Write the bytes into buffer offset
@@ -71,6 +73,44 @@ func (self *MemoryWriter) Update(data []byte, offset int64) error {
 	self.memory_file_store.Data.Set(self.filename, buff)
 	self.buf = buff
 	return nil
+}
+
+func (self *MemoryWriter) ShrinkTo(size int64) error {
+	if size == 0 {
+		return self.Truncate()
+	}
+
+	current_size, err := self.Size()
+	if err != nil {
+		return err
+	}
+
+	if current_size <= size {
+		return nil
+	}
+
+	// The chunks of a compressed file can not be cut.
+	if self.isCompressed() {
+		return utils.Wrap(utils.NotImplementedError,
+			"MemoryWriter.ShrinkTo on a compressed file")
+	}
+
+	self.memory_file_store.mu.Lock()
+	defer self.memory_file_store.mu.Unlock()
+
+	self.buf = self.buf[:size]
+	self.memory_file_store.Data.Set(self.filename, self.buf)
+	return nil
+}
+
+func (self *MemoryWriter) isCompressed() bool {
+	reader, err := self.memory_file_store.ReadFile(
+		self.pathSpec_.SetType(api.PATH_TYPE_FILESTORE_CHUNK_INDEX))
+	if err != nil {
+		return false
+	}
+	reader.Close()
+	return true
 }
 
 // Assumption: We do not support mixing compressed and uncompressed

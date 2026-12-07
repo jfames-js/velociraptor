@@ -339,6 +339,48 @@ func (self *FileStoreTestSuite) TestFileUpdate() {
 	assert.Equal(self.T(), "this is some shortdata", string(buff[:n]))
 }
 
+// Updating beyond the end of the file extends it, and ShrinkTo() cuts
+// it down again.
+func (self *FileStoreTestSuite) TestFileUpdateAndShrink() {
+	filename := path_specs.NewSafeFilestorePath("test", "shrink")
+	fd, err := self.Filestore.WriteFile(filename)
+	assert.NoError(self.T(), err)
+
+	// Start with an empty file.
+	err = fd.Truncate()
+	assert.NoError(self.T(), err)
+
+	// Store the buffers out of order.
+	err = fd.Update([]byte("world"), 6)
+	assert.NoError(self.T(), err)
+
+	err = fd.Update([]byte("hello "), 0)
+	assert.NoError(self.T(), err)
+
+	err = fd.Update([]byte("and more"), 12)
+	assert.NoError(self.T(), err)
+
+	shrinker, ok := fd.(api.FileShrinker)
+	assert.True(self.T(), ok)
+
+	// Shrinking to a larger size does nothing.
+	err = shrinker.ShrinkTo(100)
+	assert.NoError(self.T(), err)
+
+	err = shrinker.ShrinkTo(11)
+	assert.NoError(self.T(), err)
+
+	fd.Close()
+
+	reader, err := self.Filestore.ReadFile(filename)
+	assert.NoError(self.T(), err)
+	defer reader.Close()
+
+	data, err := io.ReadAll(reader)
+	assert.NoError(self.T(), err)
+	assert.Equal(self.T(), "hello world", string(data))
+}
+
 func (self *FileStoreTestSuite) TestFileUpdatePastEndOfFile() {
 	filename := path_specs.NewSafeFilestorePath("test", "foo")
 	fd, err := self.Filestore.WriteFile(filename)

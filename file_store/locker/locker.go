@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"www.velocidex.com/golang/velociraptor/file_store/api"
+	"www.velocidex.com/golang/velociraptor/utils"
 )
 
 // A Path locker implements serialization for writers on filesystem
@@ -31,6 +32,14 @@ func (self *lockWriteWrapper) Close() error {
 	self.locker.Close()
 	self.locker = nil
 	return err
+}
+
+func (self *lockWriteWrapper) ShrinkTo(size int64) error {
+	shrinker, ok := self.FileWriter.(api.FileShrinker)
+	if !ok {
+		return utils.Wrap(utils.NotImplementedError, "ShrinkTo")
+	}
+	return shrinker.ShrinkTo(size)
 }
 
 type lockerHandle struct {
