@@ -6,6 +6,7 @@ import (
 	"io"
 	"sync"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 	actions_proto "www.velocidex.com/golang/velociraptor/actions/proto"
@@ -43,7 +44,8 @@ func uploadTestData() []byte {
 
 // The packets a client sends for data: one per chunk, then an empty
 // Eof packet (see uploads/client_uploader.go).
-func makeUploadPackets(data []byte, compress bool) []*actions_proto.FileBuffer {
+func (self *ServerTestSuite) makeUploadPackets(
+	data []byte, compress bool) []*actions_proto.FileBuffer {
 	pathspec := &actions_proto.PathSpec{
 		Path:       "/tmp/foobar",
 		Components: []string{"tmp", "foobar"},
@@ -68,9 +70,7 @@ func makeUploadPackets(data []byte, compress bool) []*actions_proto.FileBuffer {
 		}
 		if compress {
 			compressed, err := utils.Compress(chunk)
-			if err != nil {
-				panic(err)
-			}
+			require.NoError(self.T(), err)
 			packet.Data = compressed
 			packet.UncompressedLength = uint64(len(chunk))
 		}
@@ -87,7 +87,9 @@ func makeUploadPackets(data []byte, compress bool) []*actions_proto.FileBuffer {
 }
 
 // Process each packet with its own flow runner, as separate POSTs
-// from the client would be.
+// from the client would be. send() may run in its own goroutine, so
+// it uses assert rather than require, which must only be called from
+// the test's goroutine.
 func (self *ServerTestSuite) sendUploadPackets(
 	flow_id string, packets []*actions_proto.FileBuffer,
 	order []int, concurrent bool) {
@@ -101,7 +103,7 @@ func (self *ServerTestSuite) sendUploadPackets(
 				RequestId:  constants.TransferWellKnownFlowId,
 				FileBuffer: packet,
 			})
-		require.NoError(self.T(), err)
+		assert.NoError(self.T(), err)
 		runner.Close(self.Ctx)
 	}
 
@@ -160,7 +162,7 @@ func (self *ServerTestSuite) checkUpload(
 
 	data := uploadTestData()
 	self.sendUploadPackets(
-		flow_id, makeUploadPackets(data, compress), order, concurrent)
+		flow_id, self.makeUploadPackets(data, compress), order, concurrent)
 	self.requireStoredUpload(flow_id, data, stored_compressed)
 }
 
@@ -245,7 +247,7 @@ func (self *ServerTestSuite) TestUploadBufferOutOfOrderStaleData() {
 
 	data := uploadTestData()
 	self.sendUploadPackets(
-		flow_id, makeUploadPackets(data, false), uploadOutOfOrder, false)
+		flow_id, self.makeUploadPackets(data, false), uploadOutOfOrder, false)
 	self.requireStoredUpload(flow_id, data, false)
 }
 
@@ -286,7 +288,7 @@ func (self *ServerTestSuite) TestUploadBufferShrinkFails() {
 			self.ConfigObj, old_file_store)
 
 		self.sendUploadPackets(
-			flow_id, makeUploadPackets(data, false), uploadOutOfOrder, false)
+			flow_id, self.makeUploadPackets(data, false), uploadOutOfOrder, false)
 	}()
 
 	self.requireStoredUpload(flow_id, data, false)

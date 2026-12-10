@@ -47,7 +47,7 @@ func writeFileBuffer(
 	}
 
 	// Where this packet ends in the stored file.
-	end := int64(file_buffer.Offset) + int64(len(file_buffer.Data))
+	var end int64
 
 	if file_buffer.UncompressedLength > 0 {
 		updater, ok := fd.(api.CompressedUpdater)
@@ -64,11 +64,14 @@ func writeFileBuffer(
 		end = int64(file_buffer.Offset) +
 			int64(file_buffer.UncompressedLength)
 
-	} else if len(file_buffer.Data) > 0 {
-		err := fd.Update(file_buffer.Data, int64(file_buffer.Offset))
-		if err != nil {
-			return err
+	} else {
+		if len(file_buffer.Data) > 0 {
+			err := fd.Update(file_buffer.Data, int64(file_buffer.Offset))
+			if err != nil {
+				return err
+			}
 		}
+		end = int64(file_buffer.Offset) + int64(len(file_buffer.Data))
 	}
 
 	if file_buffer.Eof {

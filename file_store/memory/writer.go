@@ -85,6 +85,11 @@ func (self *MemoryWriter) ShrinkTo(size int64) error {
 		return err
 	}
 
+	// Check the size before checking for compression: the Eof
+	// packet of a compressed upload, which is stored by appending,
+	// still calls ShrinkTo() with the file's final size, and that
+	// must succeed. The chunk index is only read a second time when
+	// the file really has to be cut.
 	if current_size <= size {
 		return nil
 	}
